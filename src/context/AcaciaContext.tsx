@@ -75,6 +75,15 @@ interface AcaciaContextValue {
   navigate: (to: PageRoute) => void;
   adminUser: User | null;
   isAdminAuthenticated: boolean;
+  isCloudAdmin: boolean;
+  adminPasswordSource: 'env' | 'setup' | 'none';
+  refreshAdminPasswordStatus: () => Promise<void>;
+  loginWithAdminPassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
+  setupAdminPassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
+  changeAdminPassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
   driveAccessToken: string | null;
   cloudConnected: boolean;
   hasPendingLocalMigration: boolean;
@@ -152,17 +161,49 @@ function parseHashRoute(): PageRoute {
   return VALID_ROUTES.includes(clean as PageRoute) ? (clean as PageRoute) : '/';
 }
 
+const LOGO_CACHE_KEY = 'acacia_logo_cache_v1';
+
+function readCachedLogoUrl(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(LOGO_CACHE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function writeCachedLogoUrl(url: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const trimmed = (url || '').trim();
+    if (trimmed) {
+      window.localStorage.setItem(LOGO_CACHE_KEY, trimmed);
+    } else {
+      window.localStorage.removeItem(LOGO_CACHE_KEY);
+    }
+  } catch {
+    // Ignore storage quota or private mode restrictions
+  }
+}
+
 const AcaciaContext = createContext<AcaciaContextValue | null>(null);
 
 export function AcaciaProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<AcaciaDatabase>(() => {
-    return readLegacyLocalStorage() || structuredClone(SEED_DATABASE);
+    const initial = readLegacyLocalStorage() || structuredClone(SEED_DATABASE);
+    const cachedLogo = readCachedLogoUrl();
+    if (cachedLogo && !initial.settings.customLogoUrl) {
+      initial.settings.customLogoUrl = cachedLogo;
+    }
+    return initial;
   });
   const [ready, setReady] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [route, setRoute] = useState<PageRoute>(() => parseHashRoute());
   const [adminUser, setAdminUser] = useState<User | null>(null);
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+  const [adminSessionToken, setAdminSessionToken] = useState<string | null>(null);
+  const [adminPasswordSource, setAdminPasswordSource] = useState<'env' | 'setup' | 'none'>('env');
+  const [isCloudAdmin, setIsCloudAdmin] = useState(false);
   const [driveAccessToken, setDriveAccessToken] = useState<string | null>(() =>
     getCachedDriveAccessToken(),
   );
@@ -170,6 +211,8 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
   const [hasPendingLocalMigration, setHasPendingLocalMigration] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const isAdminAuthenticated = Boolean(adminSessionToken);
 
   const hydratedRef = useRef(false);
   const skipNextPersistRef = useRef(false);
@@ -179,7 +222,7 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
   const latestDbRef = useRef<AcaciaDatabase>(db);
   const isAdminRef = useRef(false);
   latestDbRef.current = db;
-  isAdminRef.current = isAdminAuthenticated;
+  isAdminRef.current = isCloudAdmin;
 
   const showToast = useCallback((text: string, type: ToastMessage['type'] = 'success') => {
     setToast({ id: generateId('toast'), type, text });
@@ -299,6 +342,9 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
       skipNextPersistRef.current = !cloud.hasCloudData;
       saveModeRef.current = 'immediate';
       setDb(nextDb);
+      if (cloud.hasCloudData || nextDb.settings.customLogoUrl) {
+        writeCachedLogoUrl(nextDb.settings.customLogoUrl || '');
+      }
       setReady(true);
 
       if (cloud.hasCloudData) {
@@ -318,12 +364,12 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         clearCachedDriveAccessToken();
         setDriveAccessToken(null);
-        setIsAdminAuthenticated(false);
+        setIsCloudAdmin(false);
         setAuthReady(true);
         return;
       }
       const allowed = await verifyIsCloudAdmin(user);
-      setIsAdminAuthenticated(allowed);
+      setIsCloudAdmin(allowed);
       setAuthReady(true);
 
       if (allowed) {
@@ -441,6 +487,133 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
     setRoute(to);
   }, []);
 
+  const refreshAdminPasswordStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/status');
+      const data = (await res.json().catch(() => ({}))) as {
+        source?: 'env' | 'setup' | 'none';
+      };
+      if (res.ok && (data.source === 'env' || data.source === 'setup' || data.source === 'none')) {
+        setAdminPasswordSource(data.source);
+      }
+    } catch {
+      // Keep last known source when offline
+    }
+  }, []);
+
+  const setupAdminPassword = useCallback(
+    async (password: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch('/api/admin/setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          token?: string;
+          source?: 'env' | 'setup';
+          error?: string;
+        };
+        if (!res.ok || !data.token) {
+          return {
+            ok: false,
+            error: data.error || 'Impossible de configurer le mot de passe.',
+          };
+        }
+        setAdminPasswordSource(data.source || 'setup');
+        setAdminSessionToken(data.token);
+        showToast('Mot de passe administrateur enregistré. Bienvenue.');
+        return { ok: true };
+      } catch {
+        return {
+          ok: false,
+          error: 'Serveur d’authentification inaccessible. Vérifiez votre connexion.',
+        };
+      }
+    },
+    [showToast],
+  );
+
+  const loginWithAdminPassword = useCallback(
+    async (password: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          token?: string;
+          source?: 'env' | 'setup';
+          needsSetup?: boolean;
+          error?: string;
+        };
+        if (data.needsSetup) {
+          setAdminPasswordSource('none');
+          return {
+            ok: false,
+            error: data.error || 'Veuillez d’abord créer un mot de passe administrateur.',
+          };
+        }
+        if (!res.ok || !data.token) {
+          return {
+            ok: false,
+            error: data.error || 'Mot de passe administrateur incorrect.',
+          };
+        }
+        if (data.source) setAdminPasswordSource(data.source);
+        setAdminSessionToken(data.token);
+        showToast('Connexion administrateur réussie.');
+        return { ok: true };
+      } catch {
+        return {
+          ok: false,
+          error: 'Serveur d’authentification inaccessible. Vérifiez votre connexion.',
+        };
+      }
+    },
+    [showToast],
+  );
+
+  const changeAdminPassword = useCallback(
+    async (
+      currentPassword: string,
+      newPassword: string,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!adminSessionToken) {
+        return { ok: false, error: 'Session administrateur expirée.' };
+      }
+      try {
+        const res = await fetch('/api/admin/change-password', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminSessionToken}`,
+          },
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+        };
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: data.error || 'Impossible de modifier le mot de passe.',
+          };
+        }
+        showToast('Mot de passe administrateur mis à jour.');
+        return { ok: true };
+      } catch {
+        return {
+          ok: false,
+          error: 'Serveur d’authentification inaccessible.',
+        };
+      }
+    },
+    [adminSessionToken, showToast],
+  );
+
   const loginWithGoogle = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
     try {
       const { user, accessToken } = await signInWithGoogleWorkspace();
@@ -449,16 +622,16 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
         clearCachedDriveAccessToken();
         setDriveAccessToken(null);
         setAdminUser(user);
-        setIsAdminAuthenticated(false);
+        setIsCloudAdmin(false);
         return {
           ok: false,
-          error: `Le compte ${user.email || ''} n’est pas autorisé à accéder à l’administration.`,
+          error: `Le compte ${user.email || ''} n’est pas autorisé pour la synchronisation cloud.`,
         };
       }
       setAdminUser(user);
       setDriveAccessToken(accessToken);
-      setIsAdminAuthenticated(true);
-      showToast('Connexion administrateur réussie.');
+      setIsCloudAdmin(true);
+      showToast('Synchronisation cloud connectée.');
       return { ok: true };
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -471,7 +644,7 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
           error: 'Le navigateur a bloqué la fenêtre Google. Autorisez les pop-ups puis réessayez.',
         };
       }
-      return { ok: false, error: 'Impossible de vous connecter avec Google pour le moment.' };
+      return { ok: false, error: 'Impossible de connecter le cloud pour le moment.' };
     }
   }, [showToast]);
 
@@ -494,7 +667,7 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
         };
       }
       setAdminUser(user);
-      setIsAdminAuthenticated(true);
+      setIsCloudAdmin(true);
       setDriveAccessToken(accessToken);
       showToast('Google Drive connecté.');
       return { ok: true };
@@ -519,16 +692,24 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logoutAdmin = useCallback(async () => {
+    const token = adminSessionToken;
+    setAdminSessionToken(null);
+    if (token) {
+      void fetch('/api/admin/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
     try {
       await signOutGoogleWorkspace();
     } catch {
       clearCachedDriveAccessToken();
     }
     setDriveAccessToken(null);
-    setIsAdminAuthenticated(false);
+    setIsCloudAdmin(false);
     setAdminUser(null);
     showToast('Vous êtes déconnecté de l’espace administrateur.', 'info');
-  }, [showToast]);
+  }, [adminSessionToken, showToast]);
 
   const syncLocalDataToCloud = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
     if (!isAdminRef.current) {
@@ -583,6 +764,9 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
   const updateSettings = useCallback(
     (patch: Partial<SiteSettings>) => {
       const next = { ...latestDbRef.current.settings, ...patch };
+      if ('customLogoUrl' in patch) {
+        writeCachedLogoUrl(next.customLogoUrl || '');
+      }
       setDb((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
       runAdminCloudWrite(
         () => saveSettingsCloud(next),
@@ -1082,6 +1266,12 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
         navigate,
         adminUser,
         isAdminAuthenticated,
+        isCloudAdmin,
+        adminPasswordSource,
+        refreshAdminPasswordStatus,
+        loginWithAdminPassword,
+        setupAdminPassword,
+        changeAdminPassword,
         driveAccessToken,
         cloudConnected,
         hasPendingLocalMigration,

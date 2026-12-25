@@ -17,6 +17,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { AiAssistantWidget } from './components/AiAssistantWidget';
 import { PageRoute } from './types/acacia';
 import { PAGE_LABELS, classifyClickedElement, trackSiteEvent } from './utils/analytics';
+import { sanitizeUrl } from './utils/security';
 
 const SPLASH_SESSION_KEY = 'acacia_splash_shown_v1';
 
@@ -83,7 +84,7 @@ const PAGE_META: Record<PageRoute, { title: string; description: string }> = {
 };
 
 function AppShell() {
-  const { route, ready } = useAcacia();
+  const { db, route, ready } = useAcacia();
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const isAdminRoute = window.location.hash.includes('/admin');
@@ -146,6 +147,23 @@ function AppShell() {
     }
     canonical.setAttribute('href', canonicalUrl);
   }, [route]);
+
+  // Sync browser favicon & touch icon with the official uploaded Acacia logo
+  useEffect(() => {
+    const customLogo = sanitizeUrl(db.settings.customLogoUrl);
+    if (!customLogo) return;
+    const setIconLink = (rel: string) => {
+      let link = document.querySelector(`link[rel="${rel}"]`);
+      if (!link) {
+        link = document.createElement('link');
+        link.setAttribute('rel', rel);
+        document.head.appendChild(link);
+      }
+      link.setAttribute('href', customLogo);
+    };
+    setIconLink('icon');
+    setIconLink('apple-touch-icon');
+  }, [db.settings.customLogoUrl]);
 
   // Anonymous analytics for public pages (never tracks /admin)
   useEffect(() => {

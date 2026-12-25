@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useAcacia } from '../context/AcaciaContext';
 import { sanitizeUrl } from '../utils/security';
 
@@ -16,8 +17,13 @@ export function AcaciaLogo({
   animated = true,
   className = '',
 }: AcaciaLogoProps) {
-  const { db } = useAcacia();
+  const { db, ready } = useAcacia();
   const customLogo = sanitizeUrl(db.settings.customLogoUrl);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [customLogo]);
 
   const sizeMap = {
     sm: { icon: 28, text: 'text-sm' },
@@ -29,16 +35,28 @@ export function AcaciaLogo({
   const isLight = variant === 'light';
   const markAnimClass = animated ? 'logo-mark-ambient' : '';
 
+  const showCustomLogo = Boolean(customLogo && !imgFailed);
+  const showLoadingPlaceholder = !showCustomLogo && !ready;
+
   return (
     <span className={`inline-flex items-center gap-2.5 select-none whitespace-nowrap shrink-0 ${className}`}>
-      {customLogo ? (
+      {showCustomLogo ? (
         <img
           src={customLogo}
           alt="ACACIA WORLD GROUP"
           referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
           className={`rounded-md object-contain bg-white/95 shrink-0 ${markAnimClass}`}
           style={{ width: cfg.icon, height: cfg.icon }}
         />
+      ) : showLoadingPlaceholder ? (
+        <span
+          aria-hidden="true"
+          className="inline-flex items-center justify-center rounded-md bg-white/10 shrink-0"
+          style={{ width: cfg.icon, height: cfg.icon }}
+        >
+          <span className="w-5 h-5 rounded-full border-2 border-acacia-400/30 border-t-acacia-400 animate-spin" />
+        </span>
       ) : (
         <svg
           width={cfg.icon}

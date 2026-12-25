@@ -8,9 +8,17 @@ interface SplashScreenProps {
 }
 
 export function SplashScreen({ onFinish }: SplashScreenProps) {
-  const { db } = useAcacia();
+  const { db, ready } = useAcacia();
   const reduced = useReducedMotion();
   const [exiting, setExiting] = useState(false);
+  const [maxWaitReached, setMaxWaitReached] = useState(false);
+
+  useEffect(() => {
+    const capTimer = window.setTimeout(() => {
+      setMaxWaitReached(true);
+    }, 4000);
+    return () => window.clearTimeout(capTimer);
+  }, []);
 
   useEffect(() => {
     if (reduced) {
@@ -18,19 +26,21 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
       return;
     }
 
+    if (!ready && !maxWaitReached) return;
+
     const exitTimer = window.setTimeout(() => {
       setExiting(true);
-    }, 1900);
+    }, 1500);
 
     const finishTimer = window.setTimeout(() => {
       onFinish();
-    }, 2480);
+    }, 2050);
 
     return () => {
       window.clearTimeout(exitTimer);
       window.clearTimeout(finishTimer);
     };
-  }, [reduced, onFinish]);
+  }, [reduced, ready, maxWaitReached, onFinish]);
 
   if (reduced) return null;
 

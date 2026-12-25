@@ -1,20 +1,72 @@
-import { useState } from 'react';
-import { ArrowLeft, LogOut, ShieldCheck } from 'lucide-react';
+import { FormEvent, useEffect, useState } from 'react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Lock } from 'lucide-react';
 import { useAcacia } from '../../context/AcaciaContext';
 import { AcaciaLogo } from '../AcaciaLogo';
 
 export function AdminLogin() {
-  const { loginWithGoogle, logoutAdmin, adminUser, authReady, navigate } = useAcacia();
+  const {
+    adminPasswordSource,
+    refreshAdminPasswordStatus,
+    loginWithAdminPassword,
+    setupAdminPassword,
+    navigate,
+  } = useAcacia();
+
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(true);
 
-  const handleGoogleSignIn = async () => {
+  useEffect(() => {
+    let active = true;
+    setCheckingStatus(true);
+    void refreshAdminPasswordStatus().finally(() => {
+      if (active) setCheckingStatus(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [refreshAdminPasswordStatus]);
+
+  const needsSetup = !checkingStatus && adminPasswordSource === 'none';
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
     setError('');
+
+    if (needsSetup) {
+      if (password.length < 8) {
+        setError('Le mot de passe doit contenir au moins 8 caractères.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Les deux mots de passe ne correspondent pas.');
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await setupAdminPassword(password);
+        if (!res.ok) {
+          setError(res.error || 'Configuration impossible.');
+        }
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    if (!password) {
+      setError('Veuillez saisir votre mot de passe administrateur.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const res = await loginWithGoogle();
+      const res = await loginWithAdminPassword(password);
       if (!res.ok) {
-        setError(res.error || 'Connexion refusée.');
+        setError(res.error || 'Mot de passe incorrect.');
       }
     } finally {
       setLoading(false);
@@ -22,14 +74,16 @@ export function AdminLogin() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-72px)] bg-slate-50 flex flex-col items-center justify-center px-5 py-16">
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-5 py-16">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8 sm:p-10 shadow-sm space-y-6">
         <div className="space-y-4">
           <AcaciaLogo size="md" />
           <div>
             <h1 className="text-2xl font-bold text-navy-900">Espace administrateur</h1>
             <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
-              Connectez-vous avec votre compte Google autorisé pour gérer les projets, photos, publicités, services, partenaires et demandes enregistrées dans le cloud.
+              {needsSetup
+                ? 'Créez votre mot de passe administrateur pour sécuriser l’accès privé au tableau de bord.'
+                : 'Saisissez le mot de passe administrateur pour accéder à la gestion du site.'}
             </p>
           </div>
         </div>
@@ -43,54 +97,93 @@ export function AdminLogin() {
           </div>
         )}
 
-        {adminUser && !error && (
-          <div className="px-4 py-3 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-md space-y-2">
-            <p>
-              Le compte <strong className="font-semibold">{adminUser.email}</strong> n’est pas autorisé à accéder à cet espace privé.
-            </p>
-            <button
-              type="button"
-              onClick={() => void logoutAdmin()}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 underline"
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="admin-password-input"
+              className="block text-xs font-semibold text-navy-900"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Changer de compte Google</span>
-            </button>
+              {needsSetup ? 'Nouveau mot de passe administrateur' : 'Mot de passe administrateur'}
+            </label>
+            <div className="relative">
+              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
+                <Lock className="w-4 h-4" />
+              </span>
+              <input
+                id="admin-password-input"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                autoFocus
+                required
+                minLength={needsSetup ? 8 : 1}
+                maxLength={128}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={loading || checkingStatus}
+                placeholder={needsSetup ? 'Minimum 8 caractères' : '••••••••'}
+                className="w-full min-h-[46px] pl-10 pr-11 text-sm border border-slate-300 rounded-md focus:border-royal-600 focus:ring-1 focus:ring-royal-600 outline-none disabled:opacity-60"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                className="absolute inset-y-0 right-2.5 flex items-center justify-center px-1.5 text-slate-400 hover:text-navy-900"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
-        )}
 
-        <div className="space-y-3">
+          {needsSetup && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="admin-password-confirm"
+                className="block text-xs font-semibold text-navy-900"
+              >
+                Confirmer le mot de passe
+              </label>
+              <div className="relative">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
+                  <KeyRound className="w-4 h-4" />
+                </span>
+                <input
+                  id="admin-password-confirm"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  disabled={loading}
+                  placeholder="Répétez le mot de passe"
+                  className="w-full min-h-[46px] pl-10 pr-4 text-sm border border-slate-300 rounded-md focus:border-royal-600 focus:ring-1 focus:ring-royal-600 outline-none disabled:opacity-60"
+                />
+              </div>
+            </div>
+          )}
+
           <button
-            type="button"
-            disabled={loading || !authReady}
-            onClick={handleGoogleSignIn}
-            className="w-full inline-flex items-center justify-center gap-2.5 min-h-[46px] px-5 text-sm font-semibold text-white bg-navy-900 hover:bg-royal-700 disabled:opacity-60 rounded-md transition-colors"
+            type="submit"
+            disabled={loading || checkingStatus}
+            className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-5 text-sm font-semibold text-white bg-navy-900 hover:bg-royal-700 disabled:opacity-60 rounded-md transition-colors"
           >
-            <ShieldCheck className="w-4 h-4" />
+            <KeyRound className="w-4 h-4" />
             <span>
-              {!authReady
-                ? 'Vérification de session...'
+              {checkingStatus
+                ? 'Vérification...'
                 : loading
                   ? 'Connexion en cours...'
-                  : 'Se connecter avec Google'}
+                  : needsSetup
+                    ? 'Enregistrer et accéder'
+                    : 'Accéder à l’administration'}
             </span>
           </button>
-
-          {adminUser && error && (
-            <button
-              type="button"
-              onClick={() => void logoutAdmin()}
-              className="w-full inline-flex items-center justify-center gap-2 min-h-[40px] px-4 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Déconnecter {adminUser.email}</span>
-            </button>
-          )}
-        </div>
+        </form>
 
         <div className="pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-2 leading-relaxed">
           <p>
-            Authentification sécurisée via Google. Seuls les comptes administrateurs autorisés peuvent modifier le contenu public ou lire les demandes clients.
+            Accès protégé par mot de passe administrateur vérifié côté serveur.
           </p>
           <button
             type="button"

@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,236 @@ const MODEL_ID = 'gemini-3.5-flash-lite';
 const REQUEST_TIMEOUT_MS = 20000;
 
 const app = express();
+app.set('trust proxy', true);
 app.use(express.json({ limit: '1mb' }));
+
+// ------------------------------------------------------------------
+// Server-side Admin Password Authentication (scrypt + Bearer tokens)
+// ------------------------------------------------------------------
+interface PasswordHashRecord {
+  salt: string;
+  hash: string;
+}
+
+interface AdminSession {
+  createdAt: number;
+  expiresAt: number;
+}
+
+interface LoginAttemptRecord {
+  count: number;
+  resetAt: number;
+}
+
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 5;
+
+let claimedAdminPasswordHash: PasswordHashRecord | null = null;
+const adminSessions = new Map<string, AdminSession>();
+const loginFailuresByIp = new Map<string, LoginAttemptRecord>();
+
+function hashAdminPassword(password: string): PasswordHashRecord {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return { salt, hash };
+}
+
+function verifyPasswordAgainstRecord(password: string, record: PasswordHashRecord): boolean {
+  const derived = crypto.scryptSync(password, record.salt, 64);
+  const expected = Buffer.from(record.hash, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+function verifyPlainAgainstEnv(password: string, envPassword: string): boolean {
+  const a = crypto.createHash('sha256').update(password).digest();
+  const b = crypto.createHash('sha256').update(envPassword).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function getAdminAuthSource(): 'env' | 'setup' | 'none' {
+  if ((process.env.ADMIN_PASSWORD || '').trim().length > 0) return 'env';
+  if (claimedAdminPasswordHash) return 'setup';
+  return 'none';
+}
+
+function getClientIp(req: express.Request): string {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return forwarded || req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function isRateLimited(ip: string): boolean {
+  const entry = loginFailuresByIp.get(ip);
+  if (!entry) return false;
+  if (Date.now() > entry.resetAt) {
+    loginFailuresByIp.delete(ip);
+    return false;
+  }
+  return entry.count >= LOGIN_MAX_FAILURES;
+}
+
+function recordLoginFailure(ip: string): void {
+  const now = Date.now();
+  const entry = loginFailuresByIp.get(ip);
+  if (!entry || now > entry.resetAt) {
+    loginFailuresByIp.set(ip, { count: 1, resetAt: now + LOGIN_RATE_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearLoginFailures(ip: string): void {
+  loginFailuresByIp.delete(ip);
+}
+
+function issueAdminSession(): string {
+  const now = Date.now();
+  for (const [tok, sess] of adminSessions.entries()) {
+    if (now > sess.expiresAt) adminSessions.delete(tok);
+  }
+  const token = crypto.randomBytes(32).toString('hex');
+  adminSessions.set(token, {
+    createdAt: now,
+    expiresAt: now + ADMIN_SESSION_TTL_MS,
+  });
+  return token;
+}
+
+function extractBearerToken(req: express.Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  const token = header.slice('Bearer '.length).trim();
+  return token.length > 0 ? token : null;
+}
+
+function isValidAdminSession(req: express.Request): boolean {
+  const token = extractBearerToken(req);
+  if (!token) return false;
+  const session = adminSessions.get(token);
+  if (!session) return false;
+  if (Date.now() > session.expiresAt) {
+    adminSessions.delete(token);
+    return false;
+  }
+  return true;
+}
+
+app.get('/api/admin/status', (_req, res) => {
+  const source = getAdminAuthSource();
+  res.json({
+    configured: source !== 'none',
+    source,
+  });
+});
+
+app.post('/api/admin/setup', (req, res) => {
+  const source = getAdminAuthSource();
+  if (source !== 'none') {
+    res.status(409).json({
+      error: 'Le mot de passe administrateur est déjà configuré.',
+    });
+    return;
+  }
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (password.length < 8 || password.length > 128) {
+    res.status(400).json({
+      error: 'Choisissez un mot de passe d’au moins 8 caractères.',
+    });
+    return;
+  }
+  claimedAdminPasswordHash = hashAdminPassword(password);
+  const token = issueAdminSession();
+  res.status(201).json({ token, source: 'setup' });
+});
+
+app.post('/api/admin/login', (req, res) => {
+  const ip = getClientIp(req);
+  if (isRateLimited(ip)) {
+    res.status(429).json({
+      error: 'Trop de tentatives échouées. Réessayez dans 15 minutes.',
+    });
+    return;
+  }
+
+  const source = getAdminAuthSource();
+  if (source === 'none') {
+    res.status(409).json({
+      error: 'Aucun mot de passe administrateur n’est encore configuré.',
+      needsSetup: true,
+    });
+    return;
+  }
+
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!password) {
+    res.status(400).json({ error: 'Veuillez saisir le mot de passe administrateur.' });
+    return;
+  }
+
+  let ok = false;
+  if (source === 'env') {
+    const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
+    ok = verifyPlainAgainstEnv(password, envPassword);
+  } else if (claimedAdminPasswordHash) {
+    ok = verifyPasswordAgainstRecord(password, claimedAdminPasswordHash);
+  }
+
+  if (!ok) {
+    recordLoginFailure(ip);
+    res.status(401).json({ error: 'Mot de passe administrateur incorrect.' });
+    return;
+  }
+
+  clearLoginFailures(ip);
+  const token = issueAdminSession();
+  res.json({ token, source });
+});
+
+app.get('/api/admin/session', (req, res) => {
+  if (!isValidAdminSession(req)) {
+    res.status(401).json({ valid: false });
+    return;
+  }
+  res.json({ valid: true, source: getAdminAuthSource() });
+});
+
+app.post('/api/admin/change-password', (req, res) => {
+  if (!isValidAdminSession(req)) {
+    res.status(401).json({ error: 'Session administrateur expirée.' });
+    return;
+  }
+  const source = getAdminAuthSource();
+  if (source === 'env') {
+    res.status(403).json({
+      error:
+        'Le mot de passe est défini via la variable ADMIN_PASSWORD sur le serveur. Modifiez-la dans Render ou Settings > Secrets.',
+    });
+    return;
+  }
+  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  if (!claimedAdminPasswordHash || !verifyPasswordAgainstRecord(currentPassword, claimedAdminPasswordHash)) {
+    res.status(401).json({ error: 'Mot de passe actuel incorrect.' });
+    return;
+  }
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    res.status(400).json({ error: 'Le nouveau mot de passe doit contenir au moins 8 caractères.' });
+    return;
+  }
+  claimedAdminPasswordHash = hashAdminPassword(newPassword);
+  const activeToken = extractBearerToken(req);
+  for (const tok of adminSessions.keys()) {
+    if (tok !== activeToken) adminSessions.delete(tok);
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/logout', (req, res) => {
+  const token = extractBearerToken(req);
+  if (token) adminSessions.delete(token);
+  res.json({ ok: true });
+});
 
 interface ChatTurn {
   role: 'user' | 'assistant';

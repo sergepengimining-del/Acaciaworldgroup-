@@ -9,6 +9,10 @@ export function AdminSettingsTab() {
   const {
     db,
     adminUser,
+    isCloudAdmin,
+    adminPasswordSource,
+    changeAdminPassword,
+    loginWithGoogle,
     isSyncingCloud,
     syncLocalDataToCloud,
     updateSettings,
@@ -20,6 +24,10 @@ export function AdminSettingsTab() {
 
   const [form, setForm] = useState({ ...db.settings });
   const [confirmReset, setConfirmReset] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const handleSaveGeneral = (e: FormEvent) => {
     e.preventDefault();
@@ -229,19 +237,103 @@ export function AdminSettingsTab() {
         </div>
       </form>
 
-      {/* Admin access info */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-2">
-        <h3 className="text-sm font-bold text-navy-900">Accès administrateur sécurisé</h3>
-        <p className="text-xs text-slate-600 leading-relaxed">
-          La connexion est protégée par authentification Google vérifiée
-          {adminUser?.email ? (
-            <>
-              {' '}— compte actif : <strong className="font-semibold text-navy-900">{adminUser.email}</strong>.
-            </>
-          ) : (
-            '.'
+      {/* Admin password access */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <h3 className="text-sm font-bold text-navy-900">Mot de passe administrateur</h3>
+        {adminPasswordSource === 'env' ? (
+          <p className="text-xs text-slate-600 leading-relaxed">
+            L’accès à l’administration est protégé par le mot de passe défini sur le serveur (<code className="font-mono text-[11px]">ADMIN_PASSWORD</code>). Pour le modifier, mettez à jour cette variable dans Render ou dans <strong>Settings &gt; Secrets</strong>.
+          </p>
+        ) : (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (newPassword.length < 8) {
+                showToast('Le nouveau mot de passe doit contenir au moins 8 caractères.', 'error');
+                return;
+              }
+              if (newPassword !== confirmPassword) {
+                showToast('La confirmation ne correspond pas.', 'error');
+                return;
+              }
+              setChangingPassword(true);
+              try {
+                const res = await changeAdminPassword(currentPassword, newPassword);
+                if (res.ok) {
+                  setCurrentPassword('');
+                  setNewPassword('');
+                  setConfirmPassword('');
+                } else {
+                  showToast(res.error || 'Modification impossible.', 'error');
+                }
+              } finally {
+                setChangingPassword(false);
+              }
+            }}
+            className="grid sm:grid-cols-3 gap-3"
+          >
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              placeholder="Mot de passe actuel"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="min-h-[40px] px-3 text-sm border border-slate-300 rounded-md focus:border-royal-600 outline-none"
+            />
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              placeholder="Nouveau (min. 8 car.)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="min-h-[40px] px-3 text-sm border border-slate-300 rounded-md focus:border-royal-600 outline-none"
+            />
+            <div className="flex gap-2">
+              <input
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                placeholder="Confirmer"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="flex-1 min-w-0 min-h-[40px] px-3 text-sm border border-slate-300 rounded-md focus:border-royal-600 outline-none"
+              />
+              <button
+                type="submit"
+                disabled={changingPassword}
+                className="min-h-[40px] px-3.5 text-xs font-semibold text-white bg-navy-900 hover:bg-royal-700 disabled:opacity-60 rounded-md shrink-0"
+              >
+                {changingPassword ? '...' : 'Changer'}
+              </button>
+            </div>
+          </form>
+        )}
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-slate-600">
+            Synchronisation cloud :{' '}
+            {isCloudAdmin ? (
+              <strong className="font-semibold text-acacia-700">
+                connectée ({adminUser?.email})
+              </strong>
+            ) : (
+              <strong className="font-semibold text-amber-700">non connectée (mode local)</strong>
+            )}
+          </p>
+          {!isCloudAdmin && (
+            <button
+              type="button"
+              onClick={() => void loginWithGoogle()}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 text-xs font-semibold text-royal-800 bg-royal-50 border border-royal-200 hover:bg-royal-100 rounded-md"
+            >
+              <CloudUpload className="w-3.5 h-3.5" />
+              <span>Activer le cloud</span>
+            </button>
           )}
-        </p>
+        </div>
       </div>
 
       {/* Backup / Restore / Cloud sync */}

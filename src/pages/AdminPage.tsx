@@ -55,8 +55,10 @@ export function AdminPage() {
     db,
     adminUser,
     isAdminAuthenticated,
+    isCloudAdmin,
     hasPendingLocalMigration,
     isSyncingCloud,
+    loginWithGoogle,
     syncLocalDataToCloud,
     logoutAdmin,
     navigate,
@@ -159,7 +161,27 @@ export function AdminPage() {
 
       {/* Main Content */}
       <main className="flex-1 p-5 sm:p-8 lg:p-10 max-w-6xl w-full space-y-6">
-        {hasPendingLocalMigration && (
+        {!isCloudAdmin && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-amber-950">
+                Mode local actif (synchronisation cloud non connectée)
+              </p>
+              <p className="text-xs text-amber-900/85 leading-relaxed">
+                Vos modifications sont enregistrées sur cet appareil. Connectez la synchronisation cloud uniquement si vous souhaitez publier vers tous les visiteurs ou consulter les demandes reçues en ligne.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loginWithGoogle()}
+              className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 text-xs font-semibold text-amber-950 bg-white border border-amber-300 hover:bg-amber-100 rounded-md whitespace-nowrap shrink-0 transition-colors"
+            >
+              <CloudUpload className="w-4 h-4" />
+              <span>Activer le cloud</span>
+            </button>
+          </div>
+        )}
+        {isCloudAdmin && hasPendingLocalMigration && (
           <div className="bg-royal-50 border border-royal-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <CloudUpload className="w-5 h-5 text-royal-700 shrink-0 mt-0.5" />
