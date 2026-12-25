@@ -1,0 +1,430 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable validation & authorization helpers
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || isStr(data[key], maxLen);
+    }
+
+    function isValidEmailStr(val) {
+      return val is string && val.size() >= 5 && val.size() <= 200 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email in ['sergepengimining@gmail.com', 'acaciasworld627@gmail.com'] ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ------------------------------------------------------------------
+    // Entity validation blueprints (anti-update-gap, strict keys & bounds)
+    // ------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'role', 'createdAt']) &&
+        isValidEmailStr(data.email) &&
+        data.role == 'admin' &&
+        isNonEmptyStr(data.createdAt, 64);
+    }
+
+    function isValidSiteContent(data) {
+      return data.keys().hasAll(['companyName', 'slogan', 'heroTitle', 'heroSubtitle']) &&
+        data.keys().hasOnly([
+          'companyName', 'slogan', 'heroTitle', 'heroSubtitle',
+          'introHeading', 'introBody', 'aboutLead', 'aboutHistory',
+          'visionTitle', 'visionBody', 'missionTitle', 'missionBody',
+          'values', 'commitmentHeading', 'commitmentBody', 'commitmentPoints',
+          'investorsLead', 'partnersLead', 'contactLead'
+        ]) &&
+        isNonEmptyStr(data.companyName, 160) &&
+        isNonEmptyStr(data.slogan, 300) &&
+        isNonEmptyStr(data.heroTitle, 300) &&
+        isNonEmptyStr(data.heroSubtitle, 800) &&
+        isOptStr(data, 'introHeading', 300) &&
+        isOptStr(data, 'introBody', 2500) &&
+        isOptStr(data, 'aboutLead', 1500) &&
+        isOptStr(data, 'aboutHistory', 3000) &&
+        isOptStr(data, 'visionTitle', 200) &&
+        isOptStr(data, 'visionBody', 2000) &&
+        isOptStr(data, 'missionTitle', 200) &&
+        isOptStr(data, 'missionBody', 2000) &&
+        (!('values' in data) || (data.values is list && data.values.size() <= 12 && (data.values.size() == 0 || data.values[0] is map))) &&
+        isOptStr(data, 'commitmentHeading', 300) &&
+        isOptStr(data, 'commitmentBody', 2500) &&
+        (!('commitmentPoints' in data) || (data.commitmentPoints is list && data.commitmentPoints.size() <= 20 && (data.commitmentPoints.size() == 0 || data.commitmentPoints[0] is string))) &&
+        isOptStr(data, 'investorsLead', 1500) &&
+        isOptStr(data, 'partnersLead', 1500) &&
+        isOptStr(data, 'contactLead', 1500);
+    }
+
+    function isValidPublicSiteSettings(data) {
+      return data.keys().hasAll(['email', 'phoneDisplay', 'address', 'cityCountry']) &&
+        data.keys().hasOnly([
+          'email', 'whatsappNumber', 'phoneDisplay', 'address', 'cityCountry',
+          'officeHours', 'linkedinUrl', 'facebookUrl', 'instagramUrl', 'xUrl',
+          'customLogoUrl'
+        ]) &&
+        (data.email == '' || isValidEmailStr(data.email)) &&
+        isOptStr(data, 'whatsappNumber', 40) &&
+        isStr(data.phoneDisplay, 80) &&
+        isStr(data.address, 250) &&
+        isStr(data.cityCountry, 150) &&
+        isOptStr(data, 'officeHours', 150) &&
+        isOptStr(data, 'linkedinUrl', 500) &&
+        isOptStr(data, 'facebookUrl', 500) &&
+        isOptStr(data, 'instagramUrl', 500) &&
+        isOptStr(data, 'xUrl', 500) &&
+        isOptStr(data, 'customLogoUrl', 450000);
+    }
+
+    function isValidTemplatePhotos(data) {
+      return data.keys().hasAll(['heroImageUrl', 'heroFocalPoint', 'heroOverlay']) &&
+        data.keys().hasOnly([
+          'heroImageUrl', 'heroFocalPoint', 'heroOverlay',
+          'aboutFeatureImageUrl', 'aboutBannerUrl', 'servicesBannerUrl',
+          'projectsBannerUrl', 'partnersBannerUrl', 'investorsBannerUrl',
+          'contactBannerUrl'
+        ]) &&
+        isStr(data.heroImageUrl, 450000) &&
+        data.heroFocalPoint in ['object-top', 'object-center', 'object-bottom'] &&
+        data.heroOverlay in ['light', 'medium', 'strong'] &&
+        isOptStr(data, 'aboutFeatureImageUrl', 450000) &&
+        isOptStr(data, 'aboutBannerUrl', 450000) &&
+        isOptStr(data, 'servicesBannerUrl', 450000) &&
+        isOptStr(data, 'projectsBannerUrl', 450000) &&
+        isOptStr(data, 'partnersBannerUrl', 450000) &&
+        isOptStr(data, 'investorsBannerUrl', 450000) &&
+        isOptStr(data, 'contactBannerUrl', 450000);
+    }
+
+    function isValidServiceSector(data) {
+      return data.keys().hasAll(['id', 'title', 'shortTitle', 'summary', 'description']) &&
+        data.keys().hasOnly([
+          'id', 'index', 'title', 'shortTitle', 'tagline', 'summary',
+          'description', 'imageUrl', 'highlights', 'deliverables', 'metrics'
+        ]) &&
+        data.id in ['btp', 'mining', 'telecom', 'automobile'] &&
+        isOptStr(data, 'index', 10) &&
+        isNonEmptyStr(data.title, 160) &&
+        isNonEmptyStr(data.shortTitle, 60) &&
+        isOptStr(data, 'tagline', 300) &&
+        isNonEmptyStr(data.summary, 1000) &&
+        isNonEmptyStr(data.description, 4000) &&
+        isOptStr(data, 'imageUrl', 450000) &&
+        (!('highlights' in data) || (data.highlights is list && data.highlights.size() <= 20 && (data.highlights.size() == 0 || data.highlights[0] is string))) &&
+        (!('deliverables' in data) || (data.deliverables is list && data.deliverables.size() <= 20 && (data.deliverables.size() == 0 || data.deliverables[0] is string))) &&
+        (!('metrics' in data) || (data.metrics is list && data.metrics.size() <= 10 && (data.metrics.size() == 0 || data.metrics[0] is map)));
+    }
+
+    function isValidProjectItem(data) {
+      return data.keys().hasAll(['id', 'title', 'sector', 'status', 'summary', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'sector', 'status', 'location', 'year', 'client',
+          'summary', 'description', 'scope', 'metricLabel', 'metricValue',
+          'images', 'featured', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyStr(data.title, 200) &&
+        data.sector in ['btp', 'mining', 'telecom', 'automobile'] &&
+        data.status in ['en_cours', 'termine'] &&
+        isOptStr(data, 'location', 200) &&
+        isOptStr(data, 'year', 16) &&
+        isOptStr(data, 'client', 200) &&
+        isNonEmptyStr(data.summary, 1000) &&
+        isOptStr(data, 'description', 5000) &&
+        (!('scope' in data) || (data.scope is list && data.scope.size() <= 20 && (data.scope.size() == 0 || data.scope[0] is string))) &&
+        isOptStr(data, 'metricLabel', 120) &&
+        isOptStr(data, 'metricValue', 120) &&
+        (!('images' in data) || (data.images is list && data.images.size() <= 6 && (data.images.size() == 0 || (data.images[0] is string && data.images[0].size() <= 450000)))) &&
+        (!('featured' in data) || data.featured is bool) &&
+        isNonEmptyStr(data.createdAt, 64);
+    }
+
+    function isValidVideoItem(data) {
+      return data.keys().hasAll(['id', 'title', 'sector', 'sourceType', 'url', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'sector', 'description', 'sourceType', 'url',
+          'posterUrl', 'fileName', 'fileSize', 'featured', 'published', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyStr(data.title, 200) &&
+        data.sector in ['btp', 'mining', 'telecom', 'automobile', 'general'] &&
+        isOptStr(data, 'description', 2000) &&
+        data.sourceType in ['url', 'youtube', 'vimeo', 'upload'] &&
+        isNonEmptyStr(data.url, 1000) &&
+        isOptStr(data, 'posterUrl', 450000) &&
+        isOptStr(data, 'fileName', 255) &&
+        (!('fileSize' in data) || (data.fileSize is number && data.fileSize >= 0)) &&
+        (!('featured' in data) || data.featured is bool) &&
+        (!('published' in data) || data.published is bool) &&
+        isNonEmptyStr(data.createdAt, 64);
+    }
+
+    function isValidAdBanner(data) {
+      return data.keys().hasAll([
+          'id', 'companyName', 'slogan', 'imageUrl', 'ctaLabel',
+          'durationSeconds', 'transition', 'active', 'order', 'views', 'clicks', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'companyName', 'logoUrl', 'slogan', 'description', 'imageUrl',
+          'targetUrl', 'ctaLabel', 'durationSeconds', 'transition',
+          'startDate', 'endDate', 'active', 'order', 'views', 'clicks', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyStr(data.companyName, 160) &&
+        isOptStr(data, 'logoUrl', 300000) &&
+        isNonEmptyStr(data.slogan, 300) &&
+        isOptStr(data, 'description', 1000) &&
+        isNonEmptyStr(data.imageUrl, 450000) &&
+        isOptStr(data, 'targetUrl', 1000) &&
+        data.ctaLabel in ['Découvrir', 'En savoir plus', 'Contacter'] &&
+        data.durationSeconds is number && data.durationSeconds >= 2 && data.durationSeconds <= 60 &&
+        data.transition in ['fade', 'slide', 'zoom'] &&
+        isOptStr(data, 'startDate', 20) &&
+        isOptStr(data, 'endDate', 20) &&
+        data.active is bool &&
+        data.order is int && data.order >= 0 && data.order <= 10000 &&
+        data.views is int && data.views >= 0 &&
+        data.clicks is int && data.clicks >= 0 &&
+        isNonEmptyStr(data.createdAt, 64);
+    }
+
+    function isValidPartnerItem(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'sector', 'description']) &&
+        data.keys().hasOnly(['id', 'name', 'category', 'sector', 'country', 'description', 'website', 'since']) &&
+        isValidId(data.id) &&
+        isNonEmptyStr(data.name, 200) &&
+        data.category in ['entreprise', 'fournisseur', 'investisseur'] &&
+        data.sector in ['btp', 'mining', 'telecom', 'automobile', 'multi'] &&
+        isOptStr(data, 'country', 160) &&
+        isNonEmptyStr(data.description, 1500) &&
+        isOptStr(data, 'website', 500) &&
+        isOptStr(data, 'since', 20);
+    }
+
+    function isValidOpportunity(data) {
+      return data.keys().hasAll(['id', 'title', 'sector', 'stage', 'summary']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'sector', 'location', 'targetAmount',
+          'horizon', 'stage', 'summary', 'highlights'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyStr(data.title, 200) &&
+        data.sector in ['btp', 'mining', 'telecom', 'automobile'] &&
+        isOptStr(data, 'location', 200) &&
+        isOptStr(data, 'targetAmount', 100) &&
+        isOptStr(data, 'horizon', 100) &&
+        data.stage in ['Ouvert', 'En structuration', 'Clôture prochaine'] &&
+        isNonEmptyStr(data.summary, 1500) &&
+        (!('highlights' in data) || (data.highlights is list && data.highlights.size() <= 20 && (data.highlights.size() == 0 || data.highlights[0] is string)));
+    }
+
+    function isValidContactInquiry(data) {
+      return data.keys().hasAll(['id', 'fullName', 'email', 'sector', 'subject', 'message', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'fullName', 'organization', 'email', 'phone',
+          'sector', 'subject', 'message', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyStr(data.fullName, 160) &&
+        isOptStr(data, 'organization', 200) &&
+        isValidEmailStr(data.email) &&
+        isOptStr(data, 'phone', 60) &&
+        data.sector in ['btp', 'mining', 'telecom', 'automobile', 'general'] &&
+        isNonEmptyStr(data.subject, 250) &&
+        isNonEmptyStr(data.message, 4000) &&
+        data.status in ['nouveau', 'en_cours', 'traite'] &&
+        isNonEmptyStr(data.createdAt, 64);
+    }
+
+    function isValidInvestorInquiry(data) {
+      return data.keys().hasAll(['id', 'formType', 'fullName', 'email', 'sectorInterest', 'message', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'formType', 'fullName', 'organization', 'role', 'email', 'phone',
+          'country', 'sectorInterest', 'opportunityId', 'investmentRange',
+          'message', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.formType in ['partenariat', 'investisseur'] &&
+        isNonEmptyStr(data.fullName, 160) &&
+        isOptStr(data, 'organization', 200) &&
+        isOptStr(data, 'role', 160) &&
+        isValidEmailStr(data.email) &&
+        isOptStr(data, 'phone', 60) &&
+        isOptStr(data, 'country', 120) &&
+        data.sectorInterest in ['btp', 'mining', 'telecom', 'automobile', 'multi'] &&
+        isOptStr(data, 'opportunityId', 128) &&
+        isOptStr(data, 'investmentRange', 120) &&
+        isNonEmptyStr(data.message, 4000) &&
+        data.status in ['nouveau', 'en_cours', 'traite'] &&
+        isNonEmptyStr(data.createdAt, 64);
+    }
+
+    function isValidAnalyticsEvent(data) {
+      return data.keys().hasAll(['id', 'type', 'category', 'page', 'label', 'visitorId', 'device', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'type', 'category', 'page', 'label', 'target',
+          'visitorId', 'device', 'referrer', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.type in ['page_view', 'click', 'contact_submit', 'investor_submit', 'ad_click'] &&
+        data.category in ['navigation', 'whatsapp', 'phone', 'email', 'social', 'external', 'button', 'ad', 'form'] &&
+        isNonEmptyStr(data.page, 120) &&
+        isNonEmptyStr(data.label, 120) &&
+        isOptStr(data, 'target', 300) &&
+        isValidId(data.visitorId) &&
+        data.device in ['mobile', 'tablet', 'desktop'] &&
+        isOptStr(data, 'referrer', 120) &&
+        isNonEmptyStr(data.createdAt, 64);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection security rules
+    // ------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid) && isValidAdminUser(incoming()) && isAdmin();
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /site_config/content {
+      allow get: if true;
+      allow create, update: if isValidSiteContent(incoming()) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /site_config/settings {
+      allow get: if true;
+      allow create, update: if isValidPublicSiteSettings(incoming()) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /site_config/template_photos {
+      allow get: if true;
+      allow create, update: if isValidTemplatePhotos(incoming()) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /services/{sectorId} {
+      allow get: if isValidId(sectorId);
+      allow list: if true;
+      allow create: if isValidId(sectorId) && isValidServiceSector(incoming()) && incoming().id == sectorId && isAdmin();
+      allow update: if isValidId(sectorId) && isValidServiceSector(incoming()) && incoming().id == existing().id && isAdmin();
+      allow delete: if isValidId(sectorId) && isAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId);
+      allow list: if true;
+      allow create: if isValidId(projectId) && isValidProjectItem(incoming()) && incoming().id == projectId && isAdmin();
+      allow update: if isValidId(projectId) && isValidProjectItem(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && isAdmin();
+      allow delete: if isValidId(projectId) && isAdmin();
+    }
+
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if true;
+      allow create: if isValidId(videoId) && isValidVideoItem(incoming()) && incoming().id == videoId && isAdmin();
+      allow update: if isValidId(videoId) && isValidVideoItem(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && isAdmin();
+      allow delete: if isValidId(videoId) && isAdmin();
+    }
+
+    match /ads/{adId} {
+      allow get: if isValidId(adId);
+      allow list: if true;
+      allow create: if isValidId(adId) && isValidAdBanner(incoming()) && incoming().id == adId && isAdmin();
+      allow update: if isValidId(adId) && isValidAdBanner(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['views']) &&
+          incoming().views == existing().views + 1
+        ) ||
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['clicks']) &&
+          incoming().clicks == existing().clicks + 1
+        )
+      );
+      allow delete: if isValidId(adId) && isAdmin();
+    }
+
+    match /partners/{partnerId} {
+      allow get: if isValidId(partnerId);
+      allow list: if true;
+      allow create: if isValidId(partnerId) && isValidPartnerItem(incoming()) && incoming().id == partnerId && isAdmin();
+      allow update: if isValidId(partnerId) && isValidPartnerItem(incoming()) && incoming().id == existing().id && isAdmin();
+      allow delete: if isValidId(partnerId) && isAdmin();
+    }
+
+    match /opportunities/{oppId} {
+      allow get: if isValidId(oppId);
+      allow list: if true;
+      allow create: if isValidId(oppId) && isValidOpportunity(incoming()) && incoming().id == oppId && isAdmin();
+      allow update: if isValidId(oppId) && isValidOpportunity(incoming()) && incoming().id == existing().id && isAdmin();
+      allow delete: if isValidId(oppId) && isAdmin();
+    }
+
+    // Private PII collections: public can only submit new inquiries; only admins read/manage
+    match /contact_inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(inquiryId) && isValidContactInquiry(incoming()) && incoming().id == inquiryId && incoming().status == 'nouveau';
+      allow update: if isValidId(inquiryId) && isValidContactInquiry(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    match /investor_inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(inquiryId) && isValidInvestorInquiry(incoming()) && incoming().id == inquiryId && incoming().status == 'nouveau';
+      allow update: if isValidId(inquiryId) && isValidInvestorInquiry(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // Anonymous site analytics: visitors can append immutable events; only admins can read or purge
+    match /analytics_events/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(eventId) && isValidAnalyticsEvent(incoming()) && incoming().id == eventId;
+      allow update: if false;
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+  }
+}

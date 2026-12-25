@@ -1,0 +1,591 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-950: #061326;
+  --color-navy-900: #0b1f3a;
+  --color-navy-800: #112d52;
+  --color-navy-700: #173d6e;
+  --color-royal-700: #1e40af;
+  --color-royal-600: #1d4ed8;
+  --color-royal-500: #2563eb;
+  --color-royal-400: #60a5fa;
+  --color-royal-100: #dbeafe;
+  --color-royal-50: #eff6ff;
+  --color-acacia-700: #047857;
+  --color-acacia-600: #059669;
+  --color-acacia-500: #10b981;
+  --color-acacia-400: #34d399;
+  --color-acacia-100: #d1fae5;
+  --color-acacia-50: #ecfdf5;
+
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    color: #0f172a;
+    background-color: #ffffff;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, a {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #1d4ed8;
+    outline-offset: 2px;
+  }
+}
+
+/* =========================================================
+   Keyframes (compositor-only: transform, opacity, filter)
+   ========================================================= */
+
+@keyframes acaciaFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes kenBurnsSlow {
+  0% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.09) translate3d(-1.2%, -0.8%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes kenBurnsPan {
+  0% {
+    transform: scale(1.04) translate3d(0.8%, 0, 0);
+  }
+  50% {
+    transform: scale(1.1) translate3d(-1%, 0.6%, 0);
+  }
+  100% {
+    transform: scale(1.04) translate3d(0.8%, 0, 0);
+  }
+}
+
+@keyframes meshFloatA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(28px, -22px, 0) scale(1.08);
+    opacity: 0.6;
+  }
+}
+
+@keyframes meshFloatB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.34;
+  }
+  50% {
+    transform: translate3d(-26px, 20px, 0) scale(1.1);
+    opacity: 0.5;
+  }
+}
+
+@keyframes orbRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbRotateReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes splashLogoIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.76) translate3d(0, 12px, 0);
+    filter: blur(6px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04) translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+
+@keyframes splashTextIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes splashBarGrow {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes haloPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes logoBreath {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes drawerSlideIn {
+  from {
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes drawerSlideOut {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes backdropFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes gradientShift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* =========================================================
+   Reusable animation utility classes
+   ========================================================= */
+
+.animate-fade-up {
+  animation: acaciaFadeUp 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.page-transition {
+  animation: pageEnter 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-ken-burns {
+  animation: kenBurnsSlow 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-ken-burns-pan {
+  animation: kenBurnsPan 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ambient-orb-a {
+  animation: meshFloatA 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ambient-orb-b {
+  animation: meshFloatB 19s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.splash-ring-cw {
+  animation: orbRotate 14s linear infinite;
+}
+
+.splash-ring-ccw {
+  animation: orbRotateReverse 20s linear infinite;
+}
+
+.splash-logo-in {
+  animation: splashLogoIn 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.splash-text-in {
+  animation: splashTextIn 620ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both;
+}
+
+.splash-tagline-in {
+  animation: splashTextIn 620ms cubic-bezier(0.16, 1, 0.3, 1) 460ms both;
+}
+
+.splash-progress-fill {
+  transform-origin: left center;
+  animation: splashBarGrow 1850ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.splash-halo {
+  animation: haloPulse 2.8s ease-in-out infinite;
+}
+
+.logo-mark-ambient {
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1), filter 280ms ease;
+}
+
+.group:hover .logo-mark-ambient,
+a:hover .logo-mark-ambient {
+  transform: scale(1.06);
+  filter: drop-shadow(0 4px 12px rgba(16, 185, 129, 0.32));
+}
+
+.logo-breath {
+  animation: logoBreath 5.5s ease-in-out infinite;
+}
+
+/* Interactive button luminous sweep */
+.btn-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 80%
+  );
+  transform: translate3d(-130%, 0, 0);
+  transition: transform 620ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-shine:hover::after,
+.btn-shine:focus-visible::after {
+  transform: translate3d(130%, 0, 0);
+}
+
+.btn-shine:hover {
+  transform: translate3d(0, -1px, 0);
+  box-shadow: 0 10px 26px -10px rgba(29, 78, 216, 0.55);
+}
+
+.btn-shine:active {
+  transform: translate3d(0, 0, 0) scale(0.98);
+}
+
+.btn-shine-emerald:hover {
+  box-shadow: 0 10px 26px -10px rgba(5, 150, 105, 0.55);
+}
+
+/* Card interactive surface sheen */
+.card-interactive {
+  position: relative;
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease;
+}
+
+.card-interactive:hover {
+  transform: translate3d(0, -4px, 0);
+  box-shadow: 0 18px 36px -16px rgba(11, 31, 58, 0.2);
+}
+
+.card-interactive:active {
+  transform: translate3d(0, -1px, 0) scale(0.992);
+}
+
+/* Nav link animated underline */
+.nav-link-animated {
+  position: relative;
+}
+
+.nav-link-animated::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #1d4ed8, #10b981);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nav-link-animated:hover::after,
+.nav-link-animated[data-active="true"]::after {
+  transform: scaleX(1);
+}
+
+/* Animated corporate gradient headline accent */
+.text-gradient-brand {
+  background: linear-gradient(120deg, #ffffff 0%, #93c5fd 42%, #34d399 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradientShift 9s ease-in-out infinite;
+}
+
+/* Subtle architectural grid texture for dark corporate bands */
+.bg-corp-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+/* Mobile drawer transitions */
+.drawer-panel-in {
+  animation: drawerSlideIn 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.drawer-panel-out {
+  animation: drawerSlideOut 220ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.drawer-backdrop-in {
+  animation: backdropFadeIn 220ms ease both;
+}
+
+.drawer-backdrop-out {
+  animation: backdropFadeOut 200ms ease both;
+}
+
+/* Scroll reveal helper states */
+.reveal-base {
+  opacity: 0;
+  transition-property: opacity, transform;
+  transition-duration: 560ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-up {
+  transform: translate3d(0, 22px, 0);
+}
+
+.reveal-left {
+  transform: translate3d(-24px, 0, 0);
+}
+
+.reveal-right {
+  transform: translate3d(24px, 0, 0);
+}
+
+.reveal-zoom {
+  transform: scale(0.95) translate3d(0, 10px, 0);
+}
+
+.reveal-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ad billboard transitions */
+@keyframes adSlideIn {
+  from {
+    opacity: 0.15;
+    transform: translate3d(5%, 0, 0) scale(1.015);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes adFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes adZoomIn {
+  from {
+    opacity: 0.15;
+    transform: scale(1.08);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes adProgressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.ad-enter-slide {
+  animation: adSlideIn 650ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ad-enter-fade {
+  animation: adFadeIn 700ms ease both;
+}
+
+.ad-enter-zoom {
+  animation: adZoomIn 750ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ad-progress-bar {
+  transform-origin: left center;
+  animation-name: adProgressFill;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+/* Mobile performance optimization */
+@media (max-width: 768px) {
+  .animate-ken-burns,
+  .animate-ken-burns-pan {
+    animation-duration: 30s;
+  }
+  .ambient-orb-a,
+  .ambient-orb-b {
+    animation-duration: 24s;
+  }
+}
+
+/* Full accessibility support for prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-fade-up,
+  .page-transition,
+  .animate-ken-burns,
+  .animate-ken-burns-pan,
+  .ambient-orb-a,
+  .ambient-orb-b,
+  .splash-ring-cw,
+  .splash-ring-ccw,
+  .splash-logo-in,
+  .splash-text-in,
+  .splash-tagline-in,
+  .splash-progress-fill,
+  .splash-halo,
+  .logo-breath,
+  .text-gradient-brand,
+  .drawer-panel-in,
+  .drawer-panel-out,
+  .drawer-backdrop-in,
+  .drawer-backdrop-out,
+  .ad-enter-slide,
+  .ad-enter-fade,
+  .ad-enter-zoom,
+  .ad-progress-bar {
+    animation: none !important;
+  }
+  .reveal-base {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .btn-shine::after {
+    display: none;
+  }
+  .card-interactive:hover,
+  .btn-shine:hover {
+    transform: none;
+  }
+}

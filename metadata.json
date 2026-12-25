@@ -1,0 +1,6 @@
+{
+  "name": "ACACIA WORLD GROUP",
+  "description": "Entreprise multiservices internationale spécialisée en BTP & Construction, Mining, Télécommunications et Automobile. Nous construisons, connectons et propulsons votre avenir.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

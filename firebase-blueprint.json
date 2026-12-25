@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator account reference.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "SiteContent": {
+      "title": "SiteContent",
+      "description": "Editable public corporate text content across all pages.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "maxLength": 160 },
+        "slogan": { "type": "string", "maxLength": 300 },
+        "heroTitle": { "type": "string", "maxLength": 300 },
+        "heroSubtitle": { "type": "string", "maxLength": 800 },
+        "introHeading": { "type": "string", "maxLength": 300 },
+        "introBody": { "type": "string", "maxLength": 2500 },
+        "aboutLead": { "type": "string", "maxLength": 1500 },
+        "aboutHistory": { "type": "string", "maxLength": 3000 },
+        "visionTitle": { "type": "string", "maxLength": 200 },
+        "visionBody": { "type": "string", "maxLength": 2000 },
+        "missionTitle": { "type": "string", "maxLength": 200 },
+        "missionBody": { "type": "string", "maxLength": 2000 },
+        "values": { "type": "array" },
+        "commitmentHeading": { "type": "string", "maxLength": 300 },
+        "commitmentBody": { "type": "string", "maxLength": 2500 },
+        "commitmentPoints": { "type": "array" },
+        "investorsLead": { "type": "string", "maxLength": 1500 },
+        "partnersLead": { "type": "string", "maxLength": 1500 },
+        "contactLead": { "type": "string", "maxLength": 1500 }
+      },
+      "required": ["companyName", "slogan", "heroTitle", "heroSubtitle"]
+    },
+    "PublicSiteSettings": {
+      "title": "PublicSiteSettings",
+      "description": "Public contact info, social URLs, and official brand logo (no credentials).",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "whatsappNumber": { "type": "string", "maxLength": 40 },
+        "phoneDisplay": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 250 },
+        "cityCountry": { "type": "string", "maxLength": 150 },
+        "officeHours": { "type": "string", "maxLength": 150 },
+        "linkedinUrl": { "type": "string", "maxLength": 500 },
+        "facebookUrl": { "type": "string", "maxLength": 500 },
+        "instagramUrl": { "type": "string", "maxLength": 500 },
+        "xUrl": { "type": "string", "maxLength": 500 },
+        "customLogoUrl": { "type": "string", "maxLength": 450000 }
+      },
+      "required": ["email", "phoneDisplay", "address", "cityCountry"]
+    },
+    "TemplatePhotos": {
+      "title": "TemplatePhotos",
+      "description": "Public banner and hero image URLs or compressed image data URLs.",
+      "type": "object",
+      "properties": {
+        "heroImageUrl": { "type": "string", "maxLength": 450000 },
+        "heroFocalPoint": { "type": "string", "enum": ["object-top", "object-center", "object-bottom"] },
+        "heroOverlay": { "type": "string", "enum": ["light", "medium", "strong"] },
+        "aboutFeatureImageUrl": { "type": "string", "maxLength": 450000 },
+        "aboutBannerUrl": { "type": "string", "maxLength": 450000 },
+        "servicesBannerUrl": { "type": "string", "maxLength": 450000 },
+        "projectsBannerUrl": { "type": "string", "maxLength": 450000 },
+        "partnersBannerUrl": { "type": "string", "maxLength": 450000 },
+        "investorsBannerUrl": { "type": "string", "maxLength": 450000 },
+        "contactBannerUrl": { "type": "string", "maxLength": 450000 }
+      },
+      "required": ["heroImageUrl", "heroFocalPoint", "heroOverlay"]
+    },
+    "ServiceSector": {
+      "title": "ServiceSector",
+      "description": "One of the four core business divisions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["btp", "mining", "telecom", "automobile"] },
+        "index": { "type": "string", "maxLength": 10 },
+        "title": { "type": "string", "maxLength": 160 },
+        "shortTitle": { "type": "string", "maxLength": 60 },
+        "tagline": { "type": "string", "maxLength": 300 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "imageUrl": { "type": "string", "maxLength": 450000 },
+        "highlights": { "type": "array" },
+        "deliverables": { "type": "array" },
+        "metrics": { "type": "array" }
+      },
+      "required": ["id", "title", "shortTitle", "summary", "description"]
+    },
+    "ProjectItem": {
+      "title": "ProjectItem",
+      "description": "Portfolio project entry with compressed photos.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "sector": { "type": "string", "enum": ["btp", "mining", "telecom", "automobile"] },
+        "status": { "type": "string", "enum": ["en_cours", "termine"] },
+        "location": { "type": "string", "maxLength": 200 },
+        "year": { "type": "string", "maxLength": 16 },
+        "client": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "description": { "type": "string", "maxLength": 5000 },
+        "scope": { "type": "array" },
+        "metricLabel": { "type": "string", "maxLength": 120 },
+        "metricValue": { "type": "string", "maxLength": 120 },
+        "images": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "sector", "status", "summary", "createdAt"]
+    },
+    "VideoItem": {
+      "title": "VideoItem",
+      "description": "Video showcase metadata (YouTube, Vimeo, HTTPS URL, or local reference).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "sector": { "type": "string", "enum": ["btp", "mining", "telecom", "automobile", "general"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "sourceType": { "type": "string", "enum": ["url", "youtube", "vimeo", "upload"] },
+        "url": { "type": "string", "maxLength": 1000 },
+        "posterUrl": { "type": "string", "maxLength": 450000 },
+        "fileName": { "type": "string", "maxLength": 255 },
+        "fileSize": { "type": "number" },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "sector", "sourceType", "url", "createdAt"]
+    },
+    "AdBanner": {
+      "title": "AdBanner",
+      "description": "Dynamic horizontal advertising billboard campaign.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 300000 },
+        "slogan": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 450000 },
+        "targetUrl": { "type": "string", "maxLength": 1000 },
+        "ctaLabel": { "type": "string", "enum": ["Découvrir", "En savoir plus", "Contacter"] },
+        "durationSeconds": { "type": "number" },
+        "transition": { "type": "string", "enum": ["fade", "slide", "zoom"] },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "active": { "type": "boolean" },
+        "order": { "type": "number" },
+        "views": { "type": "number" },
+        "clicks": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "companyName", "slogan", "imageUrl", "ctaLabel", "durationSeconds", "transition", "active", "order", "views", "clicks", "createdAt"]
+    },
+    "PartnerItem": {
+      "title": "PartnerItem",
+      "description": "Partner, supplier, or investor organization entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "enum": ["entreprise", "fournisseur", "investisseur"] },
+        "sector": { "type": "string", "enum": ["btp", "mining", "telecom", "automobile", "multi"] },
+        "country": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "website": { "type": "string", "maxLength": 500 },
+        "since": { "type": "string", "maxLength": 20 }
+      },
+      "required": ["id", "name", "category", "sector", "description"]
+    },
+    "InvestmentOpportunity": {
+      "title": "InvestmentOpportunity",
+      "description": "Investment and co-development project opportunity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "sector": { "type": "string", "enum": ["btp", "mining", "telecom", "automobile"] },
+        "location": { "type": "string", "maxLength": 200 },
+        "targetAmount": { "type": "string", "maxLength": 100 },
+        "horizon": { "type": "string", "maxLength": 100 },
+        "stage": { "type": "string", "enum": ["Ouvert", "En structuration", "Clôture prochaine"] },
+        "summary": { "type": "string", "maxLength": 1500 },
+        "highlights": { "type": "array" }
+      },
+      "required": ["id", "title", "sector", "stage", "summary"]
+    },
+    "ContactInquiry": {
+      "title": "ContactInquiry",
+      "description": "Private visitor contact, quote, or appointment request (contains PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 160 },
+        "organization": { "type": "string", "maxLength": 200 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "sector": { "type": "string", "enum": ["btp", "mining", "telecom", "automobile", "general"] },
+        "subject": { "type": "string", "maxLength": 250 },
+        "message": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["nouveau", "en_cours", "traite"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "fullName", "email", "sector", "subject", "message", "status", "createdAt"]
+    },
+    "InvestorInquiry": {
+      "title": "InvestorInquiry",
+      "description": "Private partnership or investor inquiry (contains PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "formType": { "type": "string", "enum": ["partenariat", "investisseur"] },
+        "fullName": { "type": "string", "maxLength": 160 },
+        "organization": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "country": { "type": "string", "maxLength": 120 },
+        "sectorInterest": { "type": "string", "enum": ["btp", "mining", "telecom", "automobile", "multi"] },
+        "opportunityId": { "type": "string", "maxLength": 128 },
+        "investmentRange": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["nouveau", "en_cours", "traite"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "formType", "fullName", "email", "sectorInterest", "message", "status", "createdAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Anonymous visitor page view or click interaction event (no PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["page_view", "click", "contact_submit", "investor_submit", "ad_click"] },
+        "category": { "type": "string", "enum": ["navigation", "whatsapp", "phone", "email", "social", "external", "button", "ad", "form"] },
+        "page": { "type": "string", "maxLength": 120 },
+        "label": { "type": "string", "maxLength": 120 },
+        "target": { "type": "string", "maxLength": 300 },
+        "visitorId": { "type": "string", "maxLength": 64 },
+        "device": { "type": "string", "enum": ["mobile", "tablet", "desktop"] },
+        "referrer": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "type", "category", "page", "label", "visitorId", "device", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized administrators allowlist."
+    },
+    "/site_config/content": {
+      "schema": { "$ref": "#/entities/SiteContent" },
+      "description": "Public corporate copy and headings."
+    },
+    "/site_config/settings": {
+      "schema": { "$ref": "#/entities/PublicSiteSettings" },
+      "description": "Public contact info, social links, and logo."
+    },
+    "/site_config/template_photos": {
+      "schema": { "$ref": "#/entities/TemplatePhotos" },
+      "description": "Public hero and page banner photos."
+    },
+    "/services/{sectorId}": {
+      "schema": { "$ref": "#/entities/ServiceSector" },
+      "description": "Four business sector service definitions."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectItem" },
+      "description": "Public portfolio projects."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoItem" },
+      "description": "Corporate videos metadata."
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "#/entities/AdBanner" },
+      "description": "Advertising billboard campaigns."
+    },
+    "/partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerItem" },
+      "description": "Corporate partners, suppliers, and investors."
+    },
+    "/opportunities/{oppId}": {
+      "schema": { "$ref": "#/entities/InvestmentOpportunity" },
+      "description": "Public investment opportunities."
+    },
+    "/contact_inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/ContactInquiry" },
+      "description": "Private visitor contact and quote submissions."
+    },
+    "/investor_inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/InvestorInquiry" },
+      "description": "Private investor and partnership submissions."
+    },
+    "/analytics_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Anonymous public visitor views and clicks (admin-only reads)."
+    }
+  }
+}
