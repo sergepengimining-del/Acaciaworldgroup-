@@ -155,5 +155,53 @@ export function formatDriveBytes(sizeStr?: string): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '—';
   if (bytes < 1024) return `${bytes} o`;
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} Go`;
+}
+
+export interface DriveAccountProfile {
+  email: string;
+  displayName: string;
+  photoUrl: string;
+  quotaUsedBytes?: number;
+  quotaLimitBytes?: number;
+}
+
+export async function getDriveAccountProfile(token: string): Promise<DriveAccountProfile> {
+  const res = await driveFetch(
+    `${DRIVE_API_BASE}/about?fields=user(displayName,emailAddress,photoLink),storageQuota(limit,usage)`,
+    token,
+  );
+  const data = (await res.json()) as {
+    user?: {
+      displayName?: string;
+      emailAddress?: string;
+      photoLink?: string;
+    };
+    storageQuota?: {
+      limit?: string;
+      usage?: string;
+    };
+  };
+  const used = data.storageQuota?.usage ? Number(data.storageQuota.usage) : undefined;
+  const limit = data.storageQuota?.limit ? Number(data.storageQuota.limit) : undefined;
+  return {
+    email: data.user?.emailAddress || '',
+    displayName: data.user?.displayName || data.user?.emailAddress || 'Compte Google Drive',
+    photoUrl: data.user?.photoLink || '',
+    quotaUsedBytes: Number.isFinite(used) ? used : undefined,
+    quotaLimitBytes: Number.isFinite(limit) ? limit : undefined,
+  };
+}
+
+export async function revokeGoogleToken(token: string): Promise<void> {
+  if (!token) return;
+  try {
+    await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    });
+  } catch {
+    // Best-effort revocation; local in-memory token is always cleared
+  }
 }

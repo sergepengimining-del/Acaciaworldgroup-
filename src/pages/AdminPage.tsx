@@ -56,6 +56,7 @@ export function AdminPage() {
     adminUser,
     isAdminAuthenticated,
     isCloudAdmin,
+    driveAccounts,
     hasPendingLocalMigration,
     isSyncingCloud,
     loginWithGoogle,
@@ -90,7 +91,12 @@ export function AdminPage() {
     { id: 'investor-inquiries', label: 'Investisseurs reçus', icon: TrendingUp, count: newInvestors || undefined },
     { id: 'content', label: 'Textes du site', icon: FileText },
     { id: 'template-photos', label: 'Photos du template', icon: ImageIcon },
-    { id: 'google-drive', label: 'Google Drive', icon: HardDrive },
+    {
+      id: 'google-drive',
+      label: 'Google Drive',
+      icon: HardDrive,
+      count: driveAccounts.length || undefined,
+    },
     { id: 'settings', label: 'Paramètres & logo', icon: Settings },
   ];
 

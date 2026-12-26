@@ -28,10 +28,11 @@ import {
 import {
   auth,
   clearCachedDriveAccessToken,
-  getCachedDriveAccessToken,
+  connectAdditionalDriveAccount,
   signInWithGoogleWorkspace,
   signOutGoogleWorkspace,
 } from '../firebase';
+import { getDriveAccountProfile, revokeGoogleToken } from '../utils/googleDrive';
 import {
   createContactInquiryCloud,
   createInvestorInquiryCloud,
@@ -61,6 +62,17 @@ import {
 } from '../utils/cloudSync';
 import { trackSiteEvent } from '../utils/analytics';
 
+export interface ConnectedDriveAccount {
+  id: string;
+  email: string;
+  displayName: string;
+  photoUrl: string;
+  accessToken: string;
+  connectedAt: string;
+  quotaUsedBytes?: number;
+  quotaLimitBytes?: number;
+}
+
 export interface ToastMessage {
   id: string;
   type: 'success' | 'error' | 'info';
@@ -85,6 +97,11 @@ interface AcaciaContextValue {
     newPassword: string,
   ) => Promise<{ ok: boolean; error?: string }>;
   driveAccessToken: string | null;
+  driveAccounts: ConnectedDriveAccount[];
+  activeDriveAccountId: string | null;
+  selectDriveAccount: (id: string) => void;
+  disconnectDriveAccount: (id: string) => void;
+  disconnectAllDriveAccounts: () => void;
   cloudConnected: boolean;
   hasPendingLocalMigration: boolean;
   isSyncingCloud: boolean;
@@ -204,15 +221,17 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
   const [adminSessionToken, setAdminSessionToken] = useState<string | null>(null);
   const [adminPasswordSource, setAdminPasswordSource] = useState<'env' | 'setup' | 'none'>('env');
   const [isCloudAdmin, setIsCloudAdmin] = useState(false);
-  const [driveAccessToken, setDriveAccessToken] = useState<string | null>(() =>
-    getCachedDriveAccessToken(),
-  );
+  const [driveAccounts, setDriveAccounts] = useState<ConnectedDriveAccount[]>([]);
+  const [activeDriveAccountId, setActiveDriveAccountId] = useState<string | null>(null);
   const [cloudConnected, setCloudConnected] = useState(false);
   const [hasPendingLocalMigration, setHasPendingLocalMigration] = useState(false);
   const [isSyncingCloud, setIsSyncingCloud] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const isAdminAuthenticated = Boolean(adminSessionToken);
+  const activeDriveAccount =
+    driveAccounts.find((a) => a.id === activeDriveAccountId) || driveAccounts[0] || null;
+  const driveAccessToken = activeDriveAccount?.accessToken || null;
 
   const hydratedRef = useRef(false);
   const skipNextPersistRef = useRef(false);
@@ -363,7 +382,6 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
       setAdminUser(user);
       if (!user) {
         clearCachedDriveAccessToken();
-        setDriveAccessToken(null);
         setIsCloudAdmin(false);
         setAuthReady(true);
         return;
@@ -614,13 +632,95 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
     [adminSessionToken, showToast],
   );
 
+  const upsertDriveAccount = useCallback(
+    async (
+      accessToken: string,
+      fallback: { email: string; displayName: string; photoUrl: string },
+    ): Promise<ConnectedDriveAccount> => {
+      let profile = fallback;
+      let quotaUsedBytes: number | undefined;
+      let quotaLimitBytes: number | undefined;
+      try {
+        const fetched = await getDriveAccountProfile(accessToken);
+        profile = {
+          email: fetched.email || fallback.email,
+          displayName: fetched.displayName || fallback.displayName,
+          photoUrl: fetched.photoUrl || fallback.photoUrl,
+        };
+        quotaUsedBytes = fetched.quotaUsedBytes;
+        quotaLimitBytes = fetched.quotaLimitBytes;
+      } catch {
+        // Proceed with Firebase auth profile metadata if quota lookup fails
+      }
+
+      const id = (profile.email || `drive-${Date.now().toString(36)}`).toLowerCase();
+      const account: ConnectedDriveAccount = {
+        id,
+        email: profile.email || fallback.email || 'Compte Google Drive',
+        displayName: profile.displayName || profile.email || 'Compte Google Drive',
+        photoUrl: profile.photoUrl || '',
+        accessToken,
+        connectedAt: new Date().toISOString(),
+        quotaUsedBytes,
+        quotaLimitBytes,
+      };
+
+      setDriveAccounts((prev) => {
+        const idx = prev.findIndex((item) => item.id === account.id);
+        if (idx >= 0) {
+          const updated = [...prev];
+          updated[idx] = account;
+          return updated;
+        }
+        return [...prev, account];
+      });
+      setActiveDriveAccountId(account.id);
+      return account;
+    },
+    [],
+  );
+
+  const selectDriveAccount = useCallback((id: string) => {
+    setActiveDriveAccountId(id);
+  }, []);
+
+  const disconnectDriveAccount = useCallback(
+    (id: string) => {
+      setDriveAccounts((prev) => {
+        const target = prev.find((a) => a.id === id);
+        if (target) {
+          void revokeGoogleToken(target.accessToken);
+        }
+        const remaining = prev.filter((a) => a.id !== id);
+        setActiveDriveAccountId((currentActive) =>
+          currentActive === id ? remaining[0]?.id || null : currentActive,
+        );
+        return remaining;
+      });
+      clearCachedDriveAccessToken();
+      showToast('Compte Google Drive déconnecté.', 'info');
+    },
+    [showToast],
+  );
+
+  const disconnectAllDriveAccounts = useCallback(() => {
+    setDriveAccounts((prev) => {
+      for (const acc of prev) {
+        void revokeGoogleToken(acc.accessToken);
+      }
+      return [];
+    });
+    setActiveDriveAccountId(null);
+    clearCachedDriveAccessToken();
+    showToast('Tous les comptes Google Drive ont été déconnectés.', 'info');
+  }, [showToast]);
+
   const loginWithGoogle = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
     try {
       const { user, accessToken } = await signInWithGoogleWorkspace();
       const allowed = await verifyIsCloudAdmin(user);
       if (!allowed) {
         clearCachedDriveAccessToken();
-        setDriveAccessToken(null);
         setAdminUser(user);
         setIsCloudAdmin(false);
         return {
@@ -629,8 +729,14 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
         };
       }
       setAdminUser(user);
-      setDriveAccessToken(accessToken);
       setIsCloudAdmin(true);
+      if (accessToken) {
+        void upsertDriveAccount(accessToken, {
+          email: user.email || '',
+          displayName: user.displayName || user.email || 'Compte Google Drive',
+          photoUrl: user.photoURL || '',
+        });
+      }
       showToast('Synchronisation cloud connectée.');
       return { ok: true };
     } catch (err) {
@@ -646,30 +752,23 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
       }
       return { ok: false, error: 'Impossible de connecter le cloud pour le moment.' };
     }
-  }, [showToast]);
+  }, [showToast, upsertDriveAccount]);
 
   const connectGoogleDrive = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
     try {
-      const { user, accessToken } = await signInWithGoogleWorkspace();
-      const allowed = await verifyIsCloudAdmin(user);
-      if (!allowed) {
-        clearCachedDriveAccessToken();
-        setDriveAccessToken(null);
-        return {
-          ok: false,
-          error: 'Connectez-vous avec un compte administrateur autorisé pour accéder à Google Drive.',
-        };
-      }
-      if (!accessToken) {
+      const result = await connectAdditionalDriveAccount();
+      if (!result.accessToken) {
         return {
           ok: false,
           error: 'Autorisation Google Drive non obtenue. Réessayez et cochez l’accès demandé.',
         };
       }
-      setAdminUser(user);
-      setIsCloudAdmin(true);
-      setDriveAccessToken(accessToken);
-      showToast('Google Drive connecté.');
+      const account = await upsertDriveAccount(result.accessToken, {
+        email: result.email,
+        displayName: result.displayName,
+        photoUrl: result.photoUrl,
+      });
+      showToast(`Google Drive connecté (${account.email}).`);
       return { ok: true };
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -682,14 +781,17 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
           error: 'Le navigateur a bloqué la fenêtre Google. Autorisez les pop-ups puis réessayez.',
         };
       }
-      return { ok: false, error: 'Impossible de connecter Google Drive pour le moment.' };
+      return { ok: false, error: 'Impossible de connecter ce compte Google Drive pour le moment.' };
     }
-  }, [showToast]);
+  }, [showToast, upsertDriveAccount]);
 
   const clearDriveToken = useCallback(() => {
-    clearCachedDriveAccessToken();
-    setDriveAccessToken(null);
-  }, []);
+    if (activeDriveAccountId) {
+      disconnectDriveAccount(activeDriveAccountId);
+    } else {
+      clearCachedDriveAccessToken();
+    }
+  }, [activeDriveAccountId, disconnectDriveAccount]);
 
   const logoutAdmin = useCallback(async () => {
     const token = adminSessionToken;
@@ -700,12 +802,18 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
         headers: { Authorization: `Bearer ${token}` },
       }).catch(() => {});
     }
+    setDriveAccounts((prev) => {
+      for (const acc of prev) {
+        void revokeGoogleToken(acc.accessToken);
+      }
+      return [];
+    });
+    setActiveDriveAccountId(null);
     try {
       await signOutGoogleWorkspace();
     } catch {
       clearCachedDriveAccessToken();
     }
-    setDriveAccessToken(null);
     setIsCloudAdmin(false);
     setAdminUser(null);
     showToast('Vous êtes déconnecté de l’espace administrateur.', 'info');
@@ -1273,6 +1381,11 @@ export function AcaciaProvider({ children }: { children: React.ReactNode }) {
         setupAdminPassword,
         changeAdminPassword,
         driveAccessToken,
+        driveAccounts,
+        activeDriveAccountId: activeDriveAccount?.id || null,
+        selectDriveAccount,
+        disconnectDriveAccount,
+        disconnectAllDriveAccounts,
         cloudConnected,
         hasPendingLocalMigration,
         isSyncingCloud,

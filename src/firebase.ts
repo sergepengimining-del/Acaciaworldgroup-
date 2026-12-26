@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
   User,
@@ -54,6 +54,46 @@ export async function signInWithGoogleWorkspace(): Promise<{
     };
   } finally {
     isSigningInWithGoogle = false;
+  }
+}
+
+export interface AdditionalDriveAuthResult {
+  accessToken: string | null;
+  email: string;
+  displayName: string;
+  photoUrl: string;
+}
+
+const DRIVE_CONNECTOR_APP_NAME = 'acacia-drive-connector';
+
+/**
+ * Authenticates an additional Google Drive account via an isolated secondary
+ * Firebase Auth instance so connecting/disconnecting extra Drive accounts
+ * never replaces or signs out the primary Cloud Admin account.
+ */
+export async function connectAdditionalDriveAccount(): Promise<AdditionalDriveAuthResult> {
+  const connectorApp = getApps().some((a) => a.name === DRIVE_CONNECTOR_APP_NAME)
+    ? getApp(DRIVE_CONNECTOR_APP_NAME)
+    : initializeApp(firebaseConfig, DRIVE_CONNECTOR_APP_NAME);
+  const connectorAuth = getAuth(connectorApp);
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  for (const scope of WORKSPACE_SCOPES) {
+    provider.addScope(scope);
+  }
+
+  try {
+    const result = await signInWithPopup(connectorAuth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    return {
+      accessToken: credential?.accessToken || null,
+      email: result.user.email || '',
+      displayName: result.user.displayName || result.user.email || 'Compte Google Drive',
+      photoUrl: result.user.photoURL || '',
+    };
+  } finally {
+    // Always clear the helper auth session so only in-memory tokens remain active
+    await signOut(connectorAuth).catch(() => {});
   }
 }
 
